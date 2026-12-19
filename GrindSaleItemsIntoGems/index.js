@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Grind Sale Items Into Gems
 // @namespace    steam
-// @version      1.3.0
+// @version      1.3.3
 // @description  Choose how many and what sale items you want to grind into gems in few clicks
 // @author       Flo4604, original by Lutymane
 // @license MIT
@@ -9,8 +9,8 @@
 // @match        https://steamcommunity.com/*/*/inventory/
 // @icon         https://cdn.steamsets.com/logo.ico
 // @updateURL    https://github.com/SteamSets/SteamScripts/raw/main/GrindSaleItemsIntoGems/index.meta.js
-// @downloadURL  https://github.com/SteamSets/SteamScripts/raw/main/GrindSaleItemsIntoGems/index.js
-// @source       https://github.com/SteamSets/SteamScripts/raw/main/GrindSaleItemsIntoGems/index.js
+// @downloadURL  https://github.com/SteamSets/SteamScripts/raw/main/GrindSaleItemsIntoGems/index.user.js
+// @source       https://github.com/SteamSets/SteamScripts/raw/main/GrindSaleItemsIntoGems/index.user.js
 // @homepage     https://steamsets.com
 // @website      https://steamsets.com
 // ==/UserScript==
@@ -56,23 +56,15 @@ const sales = {
     summer: 4761370,
     winter: 5612210,
   },
-  2025: {
-    summer: 3558920,
-    winter: null,
-  },
 };
 
 const timeout = 225; // ms (Changed by Nivq & Flo, works fine for 350k+ inventory)
+const retryDelay = 5000; // ms to wait after Steam answers 429 Too Many Requests
+const maxRetries = 3;
 
 let assetIDsToGrind = [];
 let salesToGrind = [];
 let modal = null;
-
-let grinded = 0;
-let errored = 0;
-let limit = 0;
-
-let startTime = 0;
 
 const timeUnits = [
   { div: 3600000, label: "h" },
@@ -82,75 +74,90 @@ const timeUnits = [
 ];
 
 function msToTimeStr(totalMs) {
-  return timeUnits.reduce((result, { div, label }) => {
-    const value = Math.floor(totalMs / div);
-    const remainingMs = totalMs % div;
-    if (value > 0 || result.length > 0) {
-      return `${result}${result.length ? " " : ""}${value} ${label}`;
+  let rest = totalMs;
+  const parts = [];
+  for (const { div, label } of timeUnits) {
+    const value = Math.floor(rest / div);
+    rest %= div;
+    if (value > 0 || parts.length > 0) {
+      parts.push(`${value} ${label}`);
     }
-    return result;
-  }, "");
+  }
+  return parts.join(" ") || "0 ms";
 }
-function GrindAssetID(appId, assetId) {
-  $J.post(`${g_strProfileURL}/ajaxgrindintogoo/`, {
-    sessionid: g_sessionID,
-    appid: appId,
-    assetid: assetId,
-    contextid: 6,
-    goo_value_expected: 100,
-  })
-    .done((data) => {
-      if (data.success) {
-        grinded += 1;
-      } else {
-        errored += 1;
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function progressHtml(done, total, errored) {
+  return (
+    `Grinding items: <span style="color:#b698cc;">${done}</span>/<span style="color: lightseagreen;">${total}</span>` +
+    (errored ? `<br>Failed: <span style="color:#d25d67;">${errored}</span>` : "")
+  );
+}
+
+async function grindOne({ appId, assetId }) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const data = await $J.post(`${g_strProfileURL}/ajaxgrindintogoo/`, {
+        sessionid: g_sessionID,
+        appid: appId,
+        assetid: assetId,
+        contextid: 6,
+        goo_value_expected: 100,
+      });
+      return Boolean(data?.success);
+    } catch (xhr) {
+      if (xhr?.status === 429 && attempt < maxRetries) {
+        await sleep(retryDelay);
+        continue;
       }
-    })
-    .fail((data) => {
-      console.log(data);
+      console.log(xhr);
+      return false;
+    }
+  }
+}
+
+async function grindItems(items) {
+  const startTime = Date.now();
+  let grinded = 0;
+  let errored = 0;
+
+  modal = ShowBlockingWaitDialog(
+    "Grinding",
+    `<div id="grind_progress" style="display: inline-block;margin-left: 20px;">${progressHtml(0, items.length, 0)}</div>`,
+  );
+
+  for (const item of items) {
+    const requestStart = Date.now();
+    if (await grindOne(item)) {
+      grinded += 1;
+    } else {
       errored += 1;
-    })
-    .always(() => {
-      modal.Dismiss();
-      modal = ShowBlockingWaitDialog(
-        "Grinding",
-        '<div style="display: inline-block;margin-left: 20px;">' +
-          `Grinding items: <span style="color:#b698cc;">${errored + grinded}</span>/<span style="color: lightseagreen;">${limit}</span>${
-            errored
-              ? `<br>Failed: <span style="color:#d25d67;">${errored}</span>`
-              : ""
-          }</div>`,
-      );
+    }
+    $J("#grind_progress").html(progressHtml(grinded + errored, items.length, errored));
+    await sleep(Math.max(0, timeout - (Date.now() - requestStart)));
+  }
 
-      if (grinded + errored === limit) {
-        modal.Dismiss();
-
-        const timePassed = msToTimeStr(new Date().getTime() - startTime);
-
-        modal = ShowConfirmDialog(
-          "Completed!",
-          `Successfully grinded: <span style="color: lightseagreen;">${grinded} item${grinded == 1 ? "" : "s"}</span>
-                    <br>Gems earned: <span style="color: lightseagreen;">${grinded * 100} <span style="color:#d25d67;">(+${errored * 100})</span></span>
-                    <br>Time passed: <span style="color: lightseagreen;">${timePassed}</span>
-                    <br>Percentage of successful requests: <span style="color: lightseagreen;">${+`${Math.round(`${grinded / limit}e+4`)}e-2`}%</span>${
-                      errored
-                        ? `<br><br><span style="color:#d25d67;">Failed ${errored} request${errored == 1 ? "" : "s"}. Check console log for more info`
-                        : ""
-                    }`,
-          "OK",
-          "Close",
-          "Made by Luty, modified by Flo4604",
-        ).done((btn_type) => {
-          if (btn_type === "SECONDARY") {
-            location.href = "https://github.com/Flo4604";
-          }
-        });
-
-        grinded = 0;
-        errored = 0;
-        assetIDsToGrind = [];
-      }
-    });
+  modal.Dismiss();
+  const percent = Math.round((grinded / items.length) * 10000) / 100;
+  modal = ShowConfirmDialog(
+    "Completed!",
+    `Successfully grinded: <span style="color: lightseagreen;">${grinded} item${grinded === 1 ? "" : "s"}</span>
+              <br>Gems earned: <span style="color: lightseagreen;">${grinded * 100}</span>
+              <br>Time passed: <span style="color: lightseagreen;">${msToTimeStr(Date.now() - startTime)}</span>
+              <br>Percentage of successful requests: <span style="color: lightseagreen;">${percent}%</span>${
+                errored
+                  ? `<br><br><span style="color:#d25d67;">Failed ${errored} request${errored === 1 ? "" : "s"}. Check console log for more info`
+                  : ""
+              }`,
+    "OK",
+    "Close",
+    "Made by Luty, modified by Flo4604",
+  ).done((btn_type) => {
+    if (btn_type === "SECONDARY") {
+      location.href = "https://github.com/Flo4604";
+    }
+  });
 }
 
 let batch = 1;
@@ -175,15 +182,15 @@ function FetchAssetIDs(start = 0) {
 
       for (const d of inventory.descriptions) {
         if (!salesToGrind.includes(d.market_fee_app)) {
-          return;
+          continue;
         }
 
         if (!d?.owner_actions?.some((a) => a.name === "Turn into Gems...")) {
-          return;
+          continue;
         }
 
         if (!assetIds[d.classid]) {
-          return;
+          continue;
         }
 
         const allowedItemClasses = [
@@ -194,7 +201,7 @@ function FetchAssetIDs(start = 0) {
         // check if the tags array has a internal_name that is in the allowedItemClasses array
         if (!d.tags.some((t) => allowedItemClasses.includes(t.internal_name))) {
           delete assetIds[d.classid];
-          return;
+          continue;
         }
 
         for (const assetId of assetIds[d.classid]) {
@@ -214,58 +221,26 @@ function FetchAssetIDs(start = 0) {
 
         FetchAssetIDs(inventory.last_assetid);
       } else {
-        batch = 0;
+        batch = 1;
 
-        let modalInput = null;
         modal.Dismiss();
         modal = ShowConfirmDialog(
           "Items fetched",
           `Found <span style="color:#b698cc;">${assetIDsToGrind.length}</span> sale items!` +
             "<br><br>Limit grinding" +
-            '<input type="number" id="items_limit" style="margin-left: 20px;"><br><br>',
+            `<input type="number" id="items_limit" min="0" max="${assetIDsToGrind.length}" value="${assetIDsToGrind.length}" style="margin-left: 20px;"><br><br>`,
           assetIDsToGrind.length > 0 ? "Start" : "OK",
           "Exit",
         ).done(() => {
-          if (modalInput.val()) {
-            limit = Number.parseInt(modalInput.val());
-
-            if (limit > assetIDsToGrind.length) {
-              limit = assetIDsToGrind.length;
-            }
-
-            if (limit > 0) {
-              startTime = new Date().getTime();
-
-              modal.Dismiss();
-              modal = ShowBlockingWaitDialog(
-                "Grinding",
-                '<div style="display: inline-block;margin-left: 20px;">' +
-                  `Grinding items: <span style="color:#b698cc;">${errored + grinded}</span>/<span style="color: lightseagreen;">${limit}</span>${
-                    errored
-                      ? `<br>Failed: <span style="color:#d25d67;">${errored}</span>`
-                      : ""
-                  }</div>`,
-              );
-              // weird code
-              if (limit !== assetIDsToGrind.length) {
-                assetIDsToGrind = assetIDsToGrind.slice(
-                  limit,
-                  assetIDsToGrind.length,
-                );
-              }
-            }
-
-            // delay each item with the timeout
-            assetIDsToGrind.forEach((a, index) => {
-              setTimeout(() => {
-                GrindAssetID(a.appId, a.assetId, index);
-              }, timeout * index);
-            });
+          const limit = Math.min(
+            Number.parseInt(limitInput.val(), 10) || 0,
+            assetIDsToGrind.length,
+          );
+          if (limit > 0) {
+            grindItems(assetIDsToGrind.slice(0, limit));
           }
         });
-
-        modalInput = $J("#items_limit");
-        modalInput.val(assetIDsToGrind.length);
+        const limitInput = $J("#items_limit");
       }
     })
     .fail((data) => {
@@ -331,7 +306,7 @@ $J(() => {
           return;
         }
 
-        salesToGrind.push(db);
+        salesToGrind = [db];
       }
 
       assetIDsToGrind = [];
