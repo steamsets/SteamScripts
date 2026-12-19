@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Trade Offer Fixes
 // @namespace    steam
-// @version      1.1.0
+// @version      1.1.1
 // @description  Single-click and alt-click item moves, filter-aware "page" and "everything" buttons, collapsed duplicates, undo, and bulk moves that take milliseconds instead of minutes
 // @author       Flo4604
 // @license MIT
@@ -181,10 +181,18 @@
     .tof_bar .btn_small > span { padding: 0 12px; }
     .tof_count { color: #66c0f4; margin-left: 4px; }
     .tof_bar button:disabled { opacity: 0.45; cursor: default; }
-    .tof_side { float: right; font-size: 12px; margin-top: 2px; color: #8f98a0; }
-    .tof_side .whiteLink { margin-left: 8px; }
+    .tof_side { clear: both; display: flex; justify-content: flex-end; gap: 12px; padding-top: 6px; font-size: 12px; color: #8f98a0; }
     #inventories .item, .trade_slot .item { cursor: pointer; }
-    #trade_yours .trade_item_box, #trade_theirs .trade_item_box { box-sizing: border-box; max-height: 60vh; overflow-y: auto; }
+    #trade_yours .trade_item_box, #trade_theirs .trade_item_box { box-sizing: border-box; max-height: 60vh; overflow-y: auto; scrollbar-width: none; }
+    #trade_yours .trade_item_box::-webkit-scrollbar, #trade_theirs .trade_item_box::-webkit-scrollbar { display: none; }
+    .tof_fade { display: none; position: sticky; bottom: 0; height: 28px; margin-top: -28px; pointer-events: none; background: linear-gradient(transparent, #000); }
+    .tof_overflowing .tof_fade { display: block; }
+    .tof_remove_copies {
+      display: none; position: absolute; left: 4px; right: 4px; bottom: 4px; z-index: 11; padding: 2px 0; border-radius: 2px; text-align: center;
+      background: rgba(0, 0, 0, 0.85); color: #c6d4df; font-size: 12px;
+    }
+    .tof_remove_copies:hover { color: #fff; background: #a33; }
+    .trade_slot[data-tof-copies]:hover .tof_remove_copies { display: block; }
     .trade_slot { position: relative; }
     .trade_slot.tof_copy { display: none !important; }
     .trade_slot[data-tof-copies]::after {
@@ -223,7 +231,13 @@
     el.className = "tof_side";
     el.innerHTML = `<span class="tof_side_count"></span><a href="javascript:void(0)" class="whiteLink">Remove all</a>`;
     el.querySelector("a").addEventListener("click", () => bulk(() => removeItems(slotItems(side))));
-    header.prepend(el);
+    header.append(el);
+    const box = document.querySelector(SIDES[side].slots)?.parentNode;
+    if (box) {
+      const fade = document.createElement("div");
+      fade.className = "tof_fade";
+      box.append(fade);
+    }
     sideHeaders[side] = el;
   }
 
@@ -249,6 +263,8 @@
       }
       const badges = new Map();
       for (const [key, n] of copies) if (n > 1) badges.set(firstSlot.get(key), `×${n}`);
+      const box = document.querySelector(SIDES[side].slots)?.parentNode;
+      box?.classList.toggle("tof_overflowing", box.scrollHeight > box.clientHeight + 1);
       // Write only what changed: touching every slot invalidates style for all of them.
       for (const slot of slots) {
         if (slot.classList.contains("tof_copy") !== hidden.has(slot)) slot.classList.toggle("tof_copy", hidden.has(slot));
@@ -256,6 +272,14 @@
         if (slot.dataset.tofCopies !== badge) {
           if (badge) slot.dataset.tofCopies = badge;
           else delete slot.dataset.tofCopies;
+          let button = slot.querySelector(":scope > .tof_remove_copies");
+          if (badge && !button) {
+            button = document.createElement("a");
+            button.href = "javascript:void(0)";
+            button.className = "tof_remove_copies";
+            slot.append(button);
+          }
+          if (button) button.textContent = badge ? `Remove ${badge}` : "";
         }
       }
       const header = sideHeaders[side];
@@ -308,6 +332,17 @@
   }, true);
   let lastClicked = null;
   document.addEventListener("click", (e) => {
+    const removeCopies = e.target.closest?.(".tof_remove_copies");
+    if (removeCopies) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const item = removeCopies.closest(".trade_slot")?.querySelector(".slot_inner > .item")?.rgItem;
+      if (item) {
+        const key = copyKey(item);
+        bulk(() => removeItems(slotItems(sideOf(item)).filter((el) => copyKey(el.rgItem) === key)));
+      }
+      return;
+    }
     if (e.button !== 0 || typeof g_bReadOnly !== "undefined" && g_bReadOnly) return;
     if (e.target.closest(".slot_actionmenu_button, .item_market_actions, a[href]:not(.inventory_item_link)")) return;
     const elItem = e.target.closest("#inventories .item, .trade_slot .item");
