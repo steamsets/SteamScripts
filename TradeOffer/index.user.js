@@ -11,8 +11,8 @@
 // @grant        none
 // @run-at       document-idle
 // @updateURL    https://github.com/SteamSets/SteamScripts/raw/main/TradeOffer/index.meta.js
-// @downloadURL  https://github.com/SteamSets/SteamScripts/raw/main/TradeOffer/index.js
-// @source       https://github.com/SteamSets/SteamScripts/raw/main/TradeOffer/index.js
+// @downloadURL  https://github.com/SteamSets/SteamScripts/raw/main/TradeOffer/index.user.js
+// @source       https://github.com/SteamSets/SteamScripts/raw/main/TradeOffer/index.user.js
 // @homepage     https://steamsets.com
 // @website      https://steamsets.com
 // ==/UserScript==
