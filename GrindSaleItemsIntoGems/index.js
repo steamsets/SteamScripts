@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Grind Sale Items Into Gems
 // @namespace    steam
-// @version      1.3.2
+// @version      1.3.3
 // @description  Choose how many and what sale items you want to grind into gems in few clicks
 // @author       Flo4604, original by Lutymane
 // @license MIT
@@ -9,8 +9,8 @@
 // @match        https://steamcommunity.com/*/*/inventory/
 // @icon         https://cdn.steamsets.com/logo.ico
 // @updateURL    https://github.com/SteamSets/SteamScripts/raw/main/GrindSaleItemsIntoGems/index.meta.js
-// @downloadURL  https://github.com/SteamSets/SteamScripts/raw/main/GrindSaleItemsIntoGems/index.js
-// @source       https://github.com/SteamSets/SteamScripts/raw/main/GrindSaleItemsIntoGems/index.js
+// @downloadURL  https://github.com/SteamSets/SteamScripts/raw/main/GrindSaleItemsIntoGems/index.user.js
+// @source       https://github.com/SteamSets/SteamScripts/raw/main/GrindSaleItemsIntoGems/index.user.js
 // @homepage     https://steamsets.com
 // @website      https://steamsets.com
 // ==/UserScript==
