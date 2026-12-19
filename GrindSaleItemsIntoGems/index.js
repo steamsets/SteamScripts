@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Grind Sale Items Into Gems
 // @namespace    steam
-// @version      1.3.0
+// @version      1.3.1
 // @description  Choose how many and what sale items you want to grind into gems in few clicks
 // @author       Flo4604, original by Lutymane
 // @license MIT
@@ -175,15 +175,15 @@ function FetchAssetIDs(start = 0) {
 
       for (const d of inventory.descriptions) {
         if (!salesToGrind.includes(d.market_fee_app)) {
-          return;
+          continue;
         }
 
         if (!d?.owner_actions?.some((a) => a.name === "Turn into Gems...")) {
-          return;
+          continue;
         }
 
         if (!assetIds[d.classid]) {
-          return;
+          continue;
         }
 
         const allowedItemClasses = [
@@ -194,7 +194,7 @@ function FetchAssetIDs(start = 0) {
         // check if the tags array has a internal_name that is in the allowedItemClasses array
         if (!d.tags.some((t) => allowedItemClasses.includes(t.internal_name))) {
           delete assetIds[d.classid];
-          return;
+          continue;
         }
 
         for (const assetId of assetIds[d.classid]) {
