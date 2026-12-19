@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Grind Sale Items Into Gems
 // @namespace    steam
-// @version      1.2.3
+// @version      1.3.0
 // @description  Choose how many and what sale items you want to grind into gems in few clicks
 // @author       Flo4604, original by Lutymane
 // @license MIT
@@ -46,7 +46,15 @@ const sales = {
   },
   2024: {
     summer: 2861690,
-    winter: null,
+    winter: 2861720,
+  },
+  2025: {
+    summer: 3558920,
+    winter: 3558940,
+  },
+  2026: {
+    summer: 4761370,
+    winter: 5612210,
   },
   2025: {
     summer: 3558920,
@@ -66,44 +74,31 @@ let limit = 0;
 
 let startTime = 0;
 
-function msToTimeStr(_t) {
-  let ret = "";
-  ret = `${_t % 1000} ms`;
+const timeUnits = [
+  { div: 3600000, label: "h" },
+  { div: 60000, label: "min" },
+  { div: 1000, label: "sec" },
+  { div: 1, label: "ms" },
+];
 
-  _t = Math.floor(_t / 1000);
-
-  const sec = _t % 60;
-  if (sec > 0) {
-    ret = `${sec} sec ${ret}`;
-  }
-
-  _t = Math.floor(_t / 60);
-
-  const min = _t % 60;
-
-  if (min > 0) {
-    ret = `${min} min ${ret}`;
-  }
-
-  _t = Math.floor(_t / 60);
-
-  if (_t > 0) {
-    ret = `${_t} h ${ret}`;
-  }
-
-  return ret;
+function msToTimeStr(totalMs) {
+  return timeUnits.reduce((result, { div, label }) => {
+    const value = Math.floor(totalMs / div);
+    const remainingMs = totalMs % div;
+    if (value > 0 || result.length > 0) {
+      return `${result}${result.length ? " " : ""}${value} ${label}`;
+    }
+    return result;
+  }, "");
 }
-
-function GrindAssetID(appId, assetId, currentIndex) {
-  const formData = {
+function GrindAssetID(appId, assetId) {
+  $J.post(`${g_strProfileURL}/ajaxgrindintogoo/`, {
     sessionid: g_sessionID,
     appid: appId,
     assetid: assetId,
     contextid: 6,
     goo_value_expected: 100,
-  };
-
-  $J.post(`${g_strProfileURL}/ajaxgrindintogoo/`, formData)
+  })
     .done((data) => {
       if (data.success) {
         grinded += 1;
@@ -127,7 +122,7 @@ function GrindAssetID(appId, assetId, currentIndex) {
           }</div>`,
       );
 
-      if (grinded + errored == limit) {
+      if (grinded + errored === limit) {
         modal.Dismiss();
 
         const timePassed = msToTimeStr(new Date().getTime() - startTime);
@@ -146,7 +141,7 @@ function GrindAssetID(appId, assetId, currentIndex) {
           "Close",
           "Made by Luty, modified by Flo4604",
         ).done((btn_type) => {
-          if (btn_type == "SECONDARY") {
+          if (btn_type === "SECONDARY") {
             location.href = "https://github.com/Flo4604";
           }
         });
@@ -170,15 +165,15 @@ function FetchAssetIDs(start = 0) {
     .done((inventory) => {
       const assetIds = {};
 
-      inventory.assets.forEach((a) => {
+      for (const a of inventory.assets) {
         if (!assetIds[a.classid]) {
           assetIds[a.classid] = [];
         }
 
         assetIds[a.classid].push(a.assetid);
-      });
+      }
 
-      inventory.descriptions.forEach((d) => {
+      for (const d of inventory.descriptions) {
         if (!salesToGrind.includes(d.market_fee_app)) {
           return;
         }
@@ -202,15 +197,15 @@ function FetchAssetIDs(start = 0) {
           return;
         }
 
-        assetIds[d.classid].forEach((assetId) => {
+        for (const assetId of assetIds[d.classid]) {
           assetIDsToGrind.push({
             assetId,
             appId: d.market_fee_app,
           });
-        });
+        }
 
         delete assetIds[d.classid];
-      });
+      }
 
       if (inventory.more_items) {
         modal.Dismiss();
@@ -232,7 +227,7 @@ function FetchAssetIDs(start = 0) {
           "Exit",
         ).done(() => {
           if (modalInput.val()) {
-            limit = parseInt(modalInput.val());
+            limit = Number.parseInt(modalInput.val());
 
             if (limit > assetIDsToGrind.length) {
               limit = assetIDsToGrind.length;
@@ -284,9 +279,9 @@ const buttonHtml = `<div class="btn_darkred_white_innerfade btn_medium" id="${bu
 
 let years = "";
 
-Object.keys(sales).forEach((y) => {
+for (const y of Object.keys(sales)) {
   years += `<option>${y}</option>`;
-});
+}
 
 years += "<option>All Years & Seasons</option>";
 
