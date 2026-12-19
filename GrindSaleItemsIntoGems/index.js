@@ -56,6 +56,10 @@ const sales = {
     summer: 4761370,
     winter: 5612210,
   },
+  2025: {
+    summer: 3558920,
+    winter: null,
+  },
 };
 
 const timeout = 225; // ms (Changed by Nivq & Flo, works fine for 350k+ inventory)
